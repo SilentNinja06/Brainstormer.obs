@@ -12,6 +12,7 @@ import { cityOf, clock, randomSeat } from "./format";
 import { BookModal, type BookPrefill } from "./ui/bookModal";
 import { BoardingPassModal, ConfirmModal, LandedModal, NoteModal } from "./ui/modals";
 import { DECK_VIEW, DeckView } from "./ui/deckView";
+import { activeStatus, locationStatus, type BrainstormerApi } from "./api";
 import { LOGBOOK_VIEW, LogbookView } from "./ui/logbookView";
 
 interface PluginData {
@@ -36,6 +37,8 @@ const DEVICE_KEY = "brainstormer-device-id";
 export default class BrainstormerPlugin extends Plugin {
 	settings!: Settings;
 	store!: FlightStore;
+	/** Read-only status for other plugins; see src/api.ts. */
+	api!: BrainstormerApi;
 	private data: PluginData = {};
 	private device = "";
 	private statusEl: HTMLElement | null = null;
@@ -53,6 +56,15 @@ export default class BrainstormerPlugin extends Plugin {
 			this.data.pending = p;
 			await this.persist();
 		});
+
+		this.api = {
+			version: 1,
+			activeFlight: () => activeStatus(this.store.flights, Date.now()),
+			location: () => locationStatus(this.store.flights, this.settings.homeAirport),
+			onChange: (cb) => this.store.onChange(cb),
+			openBook: () => this.openBook(),
+			openDeck: () => void this.openView(DECK_VIEW),
+		};
 
 		this.registerView(DECK_VIEW, (leaf) => new DeckView(leaf, this));
 		this.registerView(LOGBOOK_VIEW, (leaf) => new LogbookView(leaf, this));

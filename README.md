@@ -51,6 +51,20 @@ obsidian://brainstormer?action=logbook
 `action=board` picks a destination that fits automatically (add `&to=CDG` to choose).
 `source=shortcut` stops it calling your board Shortcut back.
 
+## For other plugins
+
+Brainstormer exposes a read-only status API (MERIDIAN Dashboard's Flights card uses it):
+
+```ts
+const api = app.plugins.plugins["brainstormer"]?.api; // check api.version === 1
+api.activeFlight();   // { from, to, remainingMs, progress, dueAt, paused, phase, … } | null
+api.location();       // { iata, city, country } | null
+api.onChange(cb);     // returns an unsubscribe function
+api.openBook(); api.openDeck();
+```
+
+See `src/api.ts`.
+
 ## Your data
 
 Every flight event is one line in `Brainstormer/Flight log.md` (configurable). The file
