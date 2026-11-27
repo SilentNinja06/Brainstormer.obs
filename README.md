@@ -6,6 +6,15 @@ Your flights add up to miles, cards, and a trip around the world.
 
 Works on desktop and iPhone/iPad.
 
+## Install (BRAT)
+
+1. Install **BRAT** from Community plugins and enable it.
+2. *BRAT: Add a beta plugin for testing* → `SilentNinja06/brainstormer.obs`.
+3. Enable **Brainstormer** in Community plugins.
+
+BRAT installs the latest GitHub release and updates it when a new one is published.
+To also get pre-releases (`x.y.z-beta.n`), turn on beta versions for it in BRAT.
+
 ## Using it
 
 - **Book a flight**: ribbon plane icon, or the command *Brainstormer: Book a flight*.
@@ -54,6 +63,18 @@ line rather than deleting anything. Please don't hand-edit or reorder the lines.
   Regenerate with `pnpm airports path/to/airports.csv`.
 - Coastlines: Natural Earth via [world-atlas](https://github.com/topojson/world-atlas).
 - Maps: [d3-geo](https://github.com/d3/d3-geo).
+
+## Releasing
+
+```
+pnpm version:bump 0.2.0      # manifest.json, package.json, versions.json
+git commit -am "Release 0.2.0"
+git tag 0.2.0 && git push origin 0.2.0
+```
+
+The tag must be the bare version, with no "v" prefix. The release workflow tests and builds, checks the tag
+matches `manifest.json`, then publishes a release with `main.js`, `manifest.json`
+and `styles.css`. A tag like `0.2.0-beta.1` is published as a pre-release.
 
 ## Development
 

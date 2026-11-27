@@ -11,7 +11,8 @@
     "test": "vitest run",
     "check:mobile": "node scripts/check-mobile-safe.mjs .",
     "airports": "node scripts/build-airports.mjs",
-    "preview": "esbuild preview/entry.ts --bundle --outfile=preview/bundle.js --alias:obsidian=./preview/obsidian-mock.ts --loader:.json=json --format=iife"
+    "preview": "esbuild preview/entry.ts --bundle --outfile=preview/bundle.js --alias:obsidian=./preview/obsidian-mock.ts --loader:.json=json --format=iife",
+    "version:bump": "node scripts/version-bump.mjs"
   },
   "license": "MIT",
   "devDependencies": {
