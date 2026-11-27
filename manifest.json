@@ -1,0 +1,9 @@
+{
+	"id": "brainstormer",
+	"name": "Brainstormer",
+	"version": "0.1.0",
+	"minAppVersion": "1.5.0",
+	"description": "Focus sessions as flights. Pick a destination that fits your time, board, and land.",
+	"author": "SilentNinja06",
+	"isDesktopOnly": false
+}
