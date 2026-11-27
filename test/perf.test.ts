@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findAirport } from "../src/airports";
-import { AIRCRAFT, autoAircraft, estimate, planMinutes, WEATHER } from "../src/perf";
+import { AIRCRAFT, autoAircraft, casToMach, casToTas, estimate, estimateRange, planMinutes, speedOfSound, WEATHER } from "../src/perf";
+import { BENCHMARK } from "./fixtures/benchmark";
 
 const A = (c: string) => findAirport(c)!;
 
@@ -12,24 +13,40 @@ describe("estimate", () => {
 		expect(sea.blockMin).toBeLessThan(60);
 		expect(phx.blockMin).toBeGreaterThan(140);
 		expect(phx.blockMin).toBeLessThan(210);
-		expect(sea.aircraft.cls).toBe("turboprop");
+		expect(sea.aircraft.cls).toBe("turboprop"); // regional airport: a Dash 8, not a jet
 		expect(sea.cruiseFt).toBeLessThan(20000);
 	});
-	it("matches typical scheduled times on known routes (±20%)", () => {
-		const cases: [string, string, number][] = [
-			["LHR", "CDG", 75], // ~1h15 scheduled
-			["JFK", "LAX", 375], // westbound ~6h15
-			["LAX", "JFK", 325], // eastbound ~5h25
-			["LHR", "JFK", 480], // westbound ~8h
-			["JFK", "LHR", 420], // eastbound ~7h
-			["SYD", "MEL", 85],
-			["SIN", "LHR", 800], // ~13h20
-		];
-		for (const [a, b, sched] of cases) {
-			const e = estimate(A(a), A(b), "auto", "typical")!;
+	it("matches typical scheduled block times across a 46-route benchmark", () => {
+		let sum = 0;
+		let worst = 0;
+		for (const [a, b, sched] of BENCHMARK) {
+			const e = estimate(A(a), A(b), "auto", "typical", { month: 3 });
 			expect(e, `${a}-${b}`).not.toBeNull();
-			expect(Math.abs(e.blockMin - sched) / sched, `${a}-${b}: ${e.blockMin} vs ${sched}`).toBeLessThan(0.2);
+			const err = Math.abs(e!.blockMin - sched) / sched;
+			sum += err;
+			worst = Math.max(worst, err);
 		}
+		expect(sum / BENCHMARK.length).toBeLessThan(0.045); // mean absolute error (currently ~3.3%)
+		expect(worst).toBeLessThan(0.13); // worst single route (currently ~10.6%)
+	});
+	it("winter jet streams make the eastbound Atlantic faster than in summer", () => {
+		const jan = estimate(A("JFK"), A("LHR"), "b789", "typical", { month: 0 })!;
+		const jul = estimate(A("JFK"), A("LHR"), "b789", "typical", { month: 6 })!;
+		expect(jan.blockMin).toBeLessThan(jul.blockMin - 5);
+	});
+	it("gives a likely range around the estimate", () => {
+		const e = estimate(A("BLI"), A("PHX"), "auto", "typical")!;
+		const [lo, hi] = estimateRange(A("BLI"), A("PHX"), "auto", "typical")!;
+		expect(lo).toBeLessThanOrEqual(e.blockMin);
+		expect(hi).toBeGreaterThan(e.blockMin);
+		expect(hi - lo).toBeLessThan(e.blockMin * 0.3);
+	});
+	it("the standard atmosphere conversions match textbook values", () => {
+		expect(speedOfSound(0)).toBeCloseTo(661.5, 0);
+		expect(speedOfSound(40000)).toBeCloseTo(573.6, 0);
+		expect(casToTas(250, 10000)).toBeGreaterThan(285);
+		expect(casToTas(250, 10000)).toBeLessThan(295);
+		expect(casToMach(280, 35000)).toBeCloseTo(0.82, 1);
 	});
 	it("winds make eastbound faster than westbound; calm makes them equal", () => {
 		const e = estimate(A("JFK"), A("LHR"), "b789", "typical")!;
@@ -39,7 +56,10 @@ describe("estimate", () => {
 		expect(w.blockMin - e.blockMin).toBeGreaterThan(30);
 		const ec = estimate(A("JFK"), A("LHR"), "b789", "calm")!;
 		const wc = estimate(A("LHR"), A("JFK"), "b789", "calm")!;
-		expect(Math.abs(ec.airMin - wc.airMin)).toBeLessThan(1);
+		expect(ec.windKt).toBe(0);
+		expect(wc.windKt).toBe(0);
+		// Only the destinations' arrival congestion differs (LHR holds longer than JFK).
+		expect(Math.abs(ec.airMin - wc.airMin)).toBeLessThan(4);
 	});
 	it("bad weather adds time", () => {
 		const base = estimate(A("BLI"), A("PHX"), "b38m", "typical")!.blockMin;

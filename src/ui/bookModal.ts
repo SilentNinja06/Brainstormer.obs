@@ -2,7 +2,7 @@ import { App, Modal, Notice, setIcon } from "obsidian";
 import type BrainstormerPlugin from "../main";
 import { allAirports, findAirport, type Airport } from "../airports";
 import { destinationsFor, routeTo, shuffleRoute, type RouteOption } from "../routes";
-import { AIRCRAFT, AUTO, WEATHER, altitudeLabel } from "../perf";
+import { AIRCRAFT, AUTO, WEATHER, altitudeLabel, estimateRange } from "../perf";
 import { hm, km } from "../format";
 import { AirportSuggestModal } from "./airportSuggest";
 import { DestinationSuggestModal } from "./destinationSuggest";
@@ -29,6 +29,7 @@ export class BookModal extends Modal {
 	private boardBtn!: HTMLButtonElement;
 	private summaryEl!: HTMLElement;
 	private detailEl!: HTMLElement;
+	private debounce: number | null = null;
 
 	constructor(app: App, private plugin: BrainstormerPlugin, prefill: BookPrefill = {}) {
 		super(app);
@@ -52,6 +53,7 @@ export class BookModal extends Modal {
 	}
 
 	onClose(): void {
+		if (this.debounce !== null) window.clearTimeout(this.debounce);
 		this.contentEl.empty();
 	}
 
@@ -110,7 +112,12 @@ export class BookModal extends Modal {
 			chipEls.forEach((el, i) => el.toggleClass("is-active", s.presets[i] === this.minutes));
 			this.pinned = undefined;
 			this.choice = undefined;
-			this.refreshRoutes();
+			// Estimating hundreds of routes is quick, but not per slider pixel on a phone.
+			if (this.debounce !== null) window.clearTimeout(this.debounce);
+			this.debounce = window.setTimeout(() => {
+				this.debounce = null;
+				this.refreshRoutes();
+			}, fromChip ? 0 : 120);
 		};
 		for (const p of s.presets) {
 			const chip = chips.createEl("button", { cls: "bs-chip", text: hm(p) });
@@ -254,6 +261,10 @@ export class BookModal extends Modal {
 			const wind = Math.round(e.windKt);
 			const windText = Math.abs(wind) < 5 ? "light winds" : wind > 0 ? `${wind} kt tailwind` : `${-wind} kt headwind`;
 			this.detailEl.setText(`${e.aircraft.name} · ${km(c.km)} · ${altitudeLabel(e.cruiseFt)} · ${windText} · ${hm(e.airMin)} in the air`);
+			const range = estimateRange(this.origin!, c.to, e.aircraft.id, e.weather.id);
+			if (range && Math.round(range[1]) - Math.round(range[0]) >= 2) {
+				this.detailEl.createDiv({ text: `Usually ${hm(range[0])}–${hm(range[1])} gate to gate, depending on the day's winds and traffic.` });
+			}
 		}
 		this.summaryEl?.setText(c ? `${this.origin!.iata} → ${c.to.iata} · ${hm(c.minutes)} gate to gate` : "");
 		if (this.boardBtn) this.boardBtn.disabled = !c;

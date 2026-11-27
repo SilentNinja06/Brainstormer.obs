@@ -85,20 +85,36 @@ line rather than deleting anything. Please don't hand-edit or reorder the lines.
 
 ## How flight times are estimated
 
-`src/perf.ts` builds a flight plan for each route:
+`src/perf.ts` flies each route phase by phase:
 
-- **Cruise level** is the aircraft's typical cruise altitude, lowered on short routes
-  so the climb and descent fit.
-- **Climb, cruise and descent** use the aircraft's typical climb and descent rates and
-  speeds. Cruise speed is lower at lower altitudes.
-- **Winds aloft** are a westerly jet stream, strongest at 30–60° latitude, with light
-  easterlies in the tropics. Its along-track component changes your ground speed.
-- **Taxi** times depend on airport size. Weather adds holding, de-icing, slower taxi,
-  or storm re-routing.
+- **Speeds** come from the standard atmosphere (ISA). Climb is 250 kt below
+  10,000 ft, then the aircraft's climb speed, then its climb Mach. Jets cruise at
+  their cruise Mach; turboprops at their published cruise speed. Descent follows a
+  3° path. Climb and descent are worked out 1,000 ft at a time.
+- **Cruise level** is the aircraft's typical altitude, lower on short routes (about
+  FL150 at 100 nm and FL300 at 300 nm), as flown in practice.
+- **Winds** are a westerly jet stream that depends on latitude, altitude and season.
+  It's stronger in winter, with its core shifting toward the equator, and there are
+  light easterlies in the tropics. Eastbound flights ride it. Westbound flights route
+  around its core, so they meet only part of the headwind.
+- **Routing**: the great circle plus 3.5% for airways, and terminal-area procedures
+  at each end that are longest at the big hubs.
+- **Taxi and arrival delays** come from a table of average taxi-out/in times and
+  typical arrival holding at about 50 of the busiest airports. Other airports use
+  size defaults.
+- **Weather** adds holding, de-icing, slower taxi, or storm re-routing.
+- The booking screen also shows a **likely range** for the day, from half-strength
+  to 1.6× winds plus or minus a few minutes of traffic.
 
-Performance figures are rounded typical values from manufacturers' public
-specifications. Certified flight-manual tables aren't public. Against real schedules,
-estimates land within about 20% (e.g. JFK→LHR 6h 08m, LHR→JFK 7h 42m).
+**Accuracy.** Calibrated against typical scheduled block times on 46 routes
+(`test/fixtures/benchmark.ts`, both directions where winds matter): mean error about
+3%, worst about 11%, no overall bias. Tests fail if the mean goes above 4.5% or any
+single route above 13%.
+
+Aircraft figures are rounded typical values from manufacturers' public
+specifications. Certified flight-manual tables aren't public. Remaining error comes
+mostly from day-to-day winds, airline-specific schedule padding, and airports
+outside the taxi and holding table.
 
 ## Credits
 
