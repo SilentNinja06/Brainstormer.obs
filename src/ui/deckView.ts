@@ -107,6 +107,13 @@ export class DeckView extends ItemView {
 		const here = this.plugin.currentLocation();
 		idle.createDiv({ cls: "bs-eyebrow", text: "Current location" });
 		idle.createEl("h2", { text: here ? `${here.city} (${here.iata})` : "No home airport yet" });
+		if (here) {
+			const g = idle.createDiv({ cls: "bs-deck-globe" });
+			const size = Math.max(200, Math.min(c.clientWidth || 320, 520));
+			this.plugin.drawGlobe(g, size);
+			const legs = this.plugin.journeyTrail().length;
+			if (legs) idle.createDiv({ cls: "bs-muted", text: `Your last ${legs === 1 ? "leg" : `${legs} legs`} of the journey` });
+		}
 		const btn = idle.createEl("button", { cls: "mod-cta bs-board-btn", text: "Book a flight" });
 		btn.onclick = () => this.plugin.openBook();
 		const last = [...this.plugin.store.flights].reverse().find((f) => f.outcome !== "active");

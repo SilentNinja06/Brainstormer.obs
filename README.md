@@ -31,6 +31,8 @@ To also get pre-releases (`x.y.z-beta.n`), turn on beta versions for it in BRAT.
   range aren't offered.
 - **Weather**: calm, typical winds, strong jet stream, thunderstorms (re-routing and
   holding), fog (low-visibility taxi and holding), or snow (de-icing).
+- **On the ground**, the flight deck shows a globe centred on where you are,
+  with your last few legs drawn as a trail.
 - **Flight deck**: a globe that follows your plane, a countdown, and Pause, Note and
   Divert (end early, credited for the distance flown).
 - **Logbook**: your card tier, total distance, times around the Earth, streak,
@@ -73,6 +75,7 @@ api.activeFlight();   // { from, to, remainingMs, progress, dueAt, paused, phase
 api.location();       // { iata, city, country } | null
 api.onChange(cb);     // returns an unsubscribe function
 api.openBook(); api.openDeck();
+api.renderGlobe?.(el, 240); // 0.5+: draws the globe into an element
 ```
 
 See `src/api.ts`.

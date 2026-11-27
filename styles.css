@@ -172,6 +172,8 @@ body {
 .bs-globe-pin { fill: #fff; stroke: #10152c; stroke-width: 2; }
 .bs-globe-pin-to { fill: var(--bs-tag); }
 .bs-globe-label { fill: #fff; font-size: 12px; font-weight: 700; font-family: var(--font-monospace); paint-order: stroke; stroke: #10152c; stroke-width: 3px; }
+.bs-globe-trail { stroke-width: 1.8; }
+.bs-globe-here-ring { fill: none; stroke: var(--bs-tag); stroke-width: 1.5; opacity: 0.6; }
 .bs-globe-plane path { fill: #fff; stroke: #10152c; stroke-width: 0.8; }
 
 /* ── flight deck ─────────────────────────────────────────────────── */

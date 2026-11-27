@@ -2,7 +2,8 @@ import { Notice, Platform, Plugin, WorkspaceLeaf } from "obsidian";
 import { allAirports, findAirport, type Airport } from "./airports";
 import { destinationsFor, routeTo, shuffleRoute } from "./routes";
 import type { Estimate } from "./perf";
-import { currentFlight, isPaused, overdue, remainingMs, type Flight } from "./flights";
+import { currentFlight, isPaused, overdue, remainingMs, routeProgress, type Flight } from "./flights";
+import { renderGlobe, renderLocationGlobe } from "./ui/globe";
 import { newId, type BoardRecord, type LogRecord } from "./log";
 import { currentAirport } from "./stats";
 import { FlightStore } from "./store";
@@ -64,6 +65,7 @@ export default class BrainstormerPlugin extends Plugin {
 			onChange: (cb) => this.store.onChange(cb),
 			openBook: () => this.openBook(),
 			openDeck: () => void this.openView(DECK_VIEW),
+			renderGlobe: (el, size) => this.drawGlobe(el, Math.max(120, Math.min(600, Math.round(size)))),
 		};
 
 		this.registerView(DECK_VIEW, (leaf) => new DeckView(leaf, this));
@@ -161,6 +163,35 @@ export default class BrainstormerPlugin extends Plugin {
 	/** Where the next flight departs from: wherever the last one left you. */
 	currentLocation(): Airport | undefined {
 		return findAirport(currentAirport(this.store.flights, this.settings.homeAirport));
+	}
+
+	/** The last few landed legs, oldest first, for the journey trail. */
+	journeyTrail(n = 5): [Airport, Airport][] {
+		const legs: [Airport, Airport][] = [];
+		for (const f of this.store.flights) {
+			if (f.outcome !== "landed") continue;
+			const a = findAirport(f.from);
+			const b = findAirport(f.to);
+			if (a && b) legs.push([a, b]);
+		}
+		return legs.slice(-n);
+	}
+
+	/** Draw the globe into `el`: the flight in progress, or where you are with
+	 * your recent journey. Returns false when there's nothing to show yet. */
+	drawGlobe(el: HTMLElement, size: number): boolean {
+		const f = currentFlight(this.store.flights);
+		if (f) {
+			const from = findAirport(f.from);
+			const to = findAirport(f.to);
+			if (!from || !to) return false;
+			renderGlobe(el, { from, to, t: routeProgress(f, Date.now()), size, airports: true });
+			return true;
+		}
+		const here = this.currentLocation();
+		if (!here) return false;
+		renderLocationGlobe(el, { here, size, trail: this.journeyTrail() });
+		return true;
 	}
 
 	private tick(): void {

@@ -49,8 +49,8 @@ plugin.openView = async () => {};
 	if (view === "book") new BookModal(app, plugin, { tag: "Writing" }).open();
 	if (view === "pass") new BoardingPassModal(app, plugin.store.flights.at(-1), () => {}).open();
 	if (view === "landed") new LandedModal(app, plugin, plugin.store.flights.at(-1)).open();
-	if (view === "deck" || view === "logbook") {
-		const v: any = view === "deck" ? new DeckView({} as any, plugin) : new LogbookView({} as any, plugin);
+	if (view === "deck" || view === "deckidle" || view === "logbook") {
+		const v: any = view === "logbook" ? new LogbookView({} as any, plugin) : new DeckView({} as any, plugin);
 		root.appendChild(v.contentEl);
 		await v.onOpen();
 		(window as any).__tick = () => v.tick?.();

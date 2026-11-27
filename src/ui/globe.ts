@@ -101,3 +101,67 @@ export function renderGlobe(container: HTMLElement, o: GlobeOptions): SVGSVGElem
 	container.appendChild(svg);
 	return svg;
 }
+
+export interface LocationGlobeOptions {
+	here: Airport;
+	size: number;
+	/** Recent legs of the journey, oldest first, drawn as a trail ending here. */
+	trail?: [Airport, Airport][];
+}
+
+/** The globe on the ground: centred on where you are, with the last legs of
+ * your journey drawn as a trail. */
+export function renderLocationGlobe(container: HTMLElement, o: LocationGlobeOptions): SVGSVGElement {
+	const { size, here } = o;
+	const trail = o.trail ?? [];
+	let reach = 0.18; // ~1,150 km either side
+	for (const [a, b] of trail) reach = Math.max(reach, centralAngle(here, a) * 1.15, centralAngle(here, b) * 1.15);
+	const view = Math.min(Math.PI / 2, reach);
+	const proj = geoOrthographic()
+		.translate([size / 2, size / 2])
+		.scale((size * 0.46) / Math.sin(view))
+		.rotate([-here.lon, -here.lat])
+		.precision(0.5);
+	const path = geoPath(proj);
+
+	const svg = el("svg", { viewBox: `0 0 ${size} ${size}`, class: "bs-globe", role: "img" });
+	svg.setAttribute("aria-label", `You are in ${here.city}`);
+	el("path", { d: path({ type: "Sphere" }) ?? "", class: "bs-globe-sea" }, svg);
+	el("path", { d: path(geoGraticule10()) ?? "", class: "bs-globe-grid" }, svg);
+	el("path", { d: path(landShape()) ?? "", class: "bs-globe-land" }, svg);
+
+	const g = el("g", { class: "bs-globe-airports" }, svg);
+	let n = 0;
+	for (const a of allAirports()) {
+		if (!a.large || a === here || centralAngle(here, a) > view * 1.3) continue;
+		const p = proj([a.lon, a.lat]);
+		if (!p) continue;
+		el("circle", { cx: p[0], cy: p[1], r: 1.6 }, g);
+		if (++n > 80) break;
+	}
+
+	const seen = new Set<string>();
+	trail.forEach(([a, b], i) => {
+		const d = path({ type: "LineString", coordinates: [[a.lon, a.lat], [b.lon, b.lat]] }) ?? "";
+		const leg = el("path", { d, class: "bs-globe-flown bs-globe-trail" }, svg);
+		leg.style.opacity = String(0.35 + (0.65 * (i + 1)) / trail.length);
+		for (const x of [a, b]) {
+			if (x === here || seen.has(x.iata)) continue;
+			seen.add(x.iata);
+			const p = proj([x.lon, x.lat]);
+			if (p) el("circle", { cx: p[0], cy: p[1], r: 3, class: "bs-globe-pin" }, svg);
+		}
+	});
+
+	const p = proj([here.lon, here.lat]);
+	if (p) {
+		el("circle", { cx: p[0], cy: p[1], r: 9, class: "bs-globe-here-ring" }, svg);
+		el("circle", { cx: p[0], cy: p[1], r: 4.5, class: "bs-globe-pin bs-globe-pin-to" }, svg);
+		const label = el("text", { x: p[0] + 10, y: p[1] - 9, class: "bs-globe-label" }, svg);
+		label.textContent = here.iata;
+	}
+
+	container.empty();
+	container.appendChild(svg);
+	return svg;
+}

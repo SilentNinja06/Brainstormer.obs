@@ -19,6 +19,10 @@ export interface BrainstormerApi {
 	onChange(cb: () => void): () => void;
 	openBook(): void;
 	openDeck(): void;
+	/** Draw the globe (the flight in progress, or where you are with your recent
+	 * legs) as an SVG into `el`, replacing its contents. Returns false if there's
+	 * nothing to show (no home airport yet). Added in 0.5.0; check it exists. */
+	renderGlobe?(el: HTMLElement, size: number): boolean;
 }
 
 export interface PlaceStatus {
