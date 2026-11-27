@@ -1,7 +1,8 @@
 import { ItemView, setIcon, WorkspaceLeaf } from "obsidian";
 import type BrainstormerPlugin from "../main";
 import { findAirport } from "../airports";
-import { currentFlight, dueAt, isPaused, phase, progress, remainingMs, type Flight, type Phase } from "../flights";
+import { currentFlight, dueAt, isPaused, phase, progress, remainingMs, routeProgress, type Flight, type Phase } from "../flights";
+import { altitudeLabel, findAircraft, findWeather } from "../perf";
 import { clock, cityOf, hm, km, timeOfDay } from "../format";
 import { WakeLock } from "../cabin";
 import { renderGlobe } from "./globe";
@@ -9,8 +10,13 @@ import { renderPass } from "./modals";
 
 export const DECK_VIEW = "brainstormer-deck";
 
-const PHASE_LABEL: Record<Phase, string> = {
+export const PHASE_LABEL: Record<Phase, string> = {
 	boarding: "Boarding",
+	taxi: "Taxiing",
+	takeoff: "Take-off",
+	holding: "Holding",
+	approach: "On approach",
+	"taxi-in": "Taxiing to gate",
 	climb: "Climbing",
 	cruise: "Cruising",
 	descent: "Descending",
@@ -121,6 +127,8 @@ export class DeckView extends ItemView {
 		this.phaseEl = head.createDiv({ cls: "bs-phase" });
 		head.createDiv({ cls: "bs-muted", text: `${cityOf(f.from)} → ${cityOf(f.to)}${f.tag ? ` · ${f.tag}` : ""}` });
 		if (f.task) head.createDiv({ cls: "bs-deck-task", text: f.task });
+		const ac = findAircraft(f.ac);
+		if (ac) head.createDiv({ cls: "bs-muted bs-deck-ac", text: [ac.name, f.alt ? altitudeLabel(f.alt) : "", f.wx ? findWeather(f.wx).name : ""].filter(Boolean).join(" · ") });
 
 		this.globeEl = c.createDiv({ cls: "bs-deck-globe" });
 
@@ -165,7 +173,8 @@ export class DeckView extends ItemView {
 		this.phaseEl?.setText(PHASE_LABEL[phase(f, now)]);
 		this.phaseEl?.toggleClass("is-paused", paused);
 		this.barEl?.style.setProperty("width", `${(p * 100).toFixed(2)}%`);
-		this.distEl?.setText(km(f.km * (1 - p)));
+		const rp = routeProgress(f, now);
+		this.distEl?.setText(km(f.km * (1 - rp)));
 		const due = dueAt(f, now);
 		this.etaEl?.setText(due ? `Arrives ${timeOfDay(due)}` : "Paused");
 		if (this.pauseBtn) {
@@ -181,7 +190,7 @@ export class DeckView extends ItemView {
 			const to = findAirport(f.to);
 			const size = Math.max(200, Math.min(g.clientWidth || 320, 520));
 			if (from && to) {
-				renderGlobe(g, { from, to, t: p, size, airports: true });
+				renderGlobe(g, { from, to, t: rp, size, airports: true });
 				g.dataset.w = String(g.clientWidth);
 			}
 			this.lastGlobe = now;

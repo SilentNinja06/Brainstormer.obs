@@ -13,3 +13,5 @@
 {"id":"f_d","t":"board","f":"f_d","at":"2026-11-23T09:00:00.000Z","from":"FRA","to":"MUC","km":
 this line was typed by hand
 {"id":"x_1","t":"future-kind","f":"f_c","at":"2026-11-22T09:01:00.000Z","extra":true}
+{"id":"f_e","t":"board","f":"f_e","at":"2026-11-24T09:00:00.000Z","from":"BLI","to":"SEA","km":151,"min":47,"seat":"7D","dev":"dev2","ac":"q400","wx":"typical","alt":14000,"plan":[["taxi",13,0],["takeoff",2,0],["climb",8,64.2],["cruise",1,8.1],["descent",9,78.7],["approach",6,0],["taxi-in",8,0]]}
+{"id":"end:f_e","t":"land","f":"f_e","at":"2026-11-24T09:47:00.000Z"}

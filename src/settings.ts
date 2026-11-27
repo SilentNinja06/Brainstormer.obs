@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import type BrainstormerPlugin from "./main";
 import { findAirport } from "./airports";
 import { AirportSuggestModal } from "./ui/airportSuggest";
+import { AIRCRAFT, AUTO, WEATHER } from "./perf";
 
 export interface Settings {
 	/** IATA code; "" until the user picks one. */
@@ -10,9 +11,11 @@ export interface Settings {
 	 * the logbook reads as one continuous journey. On: the departure airport
 	 * can be changed when booking. */
 	allowRelocate: boolean;
-	/** Average block speed used to turn minutes into kilometres. */
-	cruiseKmh: number;
-	/** ±fraction of target distance a destination may be off by. */
+	/** Aircraft id from src/perf.ts, or "auto" for a typical type per route. */
+	defaultAircraft: string;
+	/** Weather id from src/perf.ts. */
+	defaultWeather: string;
+	/** ±fraction of the target time a destination may be off by. */
 	tolerance: number;
 	includeMedium: boolean;
 	presets: number[];
@@ -30,7 +33,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
 	homeAirport: "",
 	allowRelocate: false,
-	cruiseKmh: 750,
+	defaultAircraft: "auto",
+	defaultWeather: "typical",
 	tolerance: 0.15,
 	includeMedium: true,
 	presets: [15, 25, 45, 60, 90, 120],
@@ -97,17 +101,19 @@ export class BrainstormerSettingTab extends PluginSettingTab {
 			)
 			.addToggle((t) => t.setValue(s.allowRelocate).onChange(async (v) => ((s.allowRelocate = v), await save())));
 		new Setting(containerEl)
-			.setName("Cruise speed (km/h)")
-			.setDesc("Turns focus minutes into distance. 750 is a realistic airliner average.")
-			.addText((t) =>
-				t.setValue(String(s.cruiseKmh)).onChange(async (v) => {
-					const n = Number(v);
-					if (Number.isFinite(n) && n >= 100 && n <= 3000) {
-						s.cruiseKmh = n;
-						await save();
-					}
-				}),
-			);
+			.setName("Default aircraft")
+			.setDesc("Automatic picks what an airline would typically fly on each route. You can change it per flight.")
+			.addDropdown((d) => {
+				d.addOption(AUTO, "Automatic (by route)");
+				for (const a of AIRCRAFT) d.addOption(a.id, a.name);
+				d.setValue(s.defaultAircraft).onChange(async (v) => ((s.defaultAircraft = v), await save()));
+			});
+		new Setting(containerEl)
+			.setName("Default weather")
+			.addDropdown((d) => {
+				for (const w of WEATHER) d.addOption(w.id, w.name);
+				d.setValue(s.defaultWeather).onChange(async (v) => ((s.defaultWeather = v), await save()));
+			});
 		new Setting(containerEl)
 			.setName("Include regional airports")
 			.setDesc("Adds medium-sized airports. More choice for short flights.")

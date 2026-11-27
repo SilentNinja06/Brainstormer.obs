@@ -1,7 +1,7 @@
 import { Notice, Platform, Plugin, WorkspaceLeaf } from "obsidian";
 import { allAirports, findAirport, type Airport } from "./airports";
-import { destinationsFor, shuffleRoute } from "./routes";
-import { distanceKm } from "./geo";
+import { destinationsFor, routeTo, shuffleRoute } from "./routes";
+import type { Estimate } from "./perf";
 import { currentFlight, isPaused, overdue, remainingMs, type Flight } from "./flights";
 import { newId, type BoardRecord, type LogRecord } from "./log";
 import { currentAirport } from "./stats";
@@ -24,8 +24,8 @@ interface PluginData {
 export interface BoardRequest {
 	from: Airport;
 	to: Airport;
-	km: number;
-	minutes: number;
+	/** The route estimate: aircraft, weather, block time and phase plan. */
+	est: Estimate;
 	tag?: string;
 	task?: string;
 	/** Started from a Shortcut: don't call the board Shortcut back. */
@@ -215,17 +215,21 @@ export default class BrainstormerPlugin extends Plugin {
 			at: new Date().toISOString(),
 			from: req.from.iata,
 			to: req.to.iata,
-			km: Math.round(req.km),
-			min: req.minutes,
+			km: Math.round(req.est.km),
+			min: Math.round(req.est.blockMin),
 			seat: randomSeat(),
 			dev: this.device,
+			ac: req.est.aircraft.id,
+			wx: req.est.weather.id,
+			alt: Math.round(req.est.cruiseFt),
+			plan: req.est.plan.map(([p, m, k]) => [p, m, k]),
 		};
 		if (req.tag) rec.tag = req.tag;
 		if (req.task) rec.task = req.task;
 		const ok = await this.store.append(rec);
 		if (!ok) new Notice("Boarded. The flight log isn't writable right now, so this flight is queued and will be saved when it is.", 8000);
 		const flight = this.store.flights.find((f) => f.id === id);
-		if (!req.fromShortcut && this.settings.boardShortcut) runShortcut(this.settings.boardShortcut, String(req.minutes));
+		if (!req.fromShortcut && this.settings.boardShortcut) runShortcut(this.settings.boardShortcut, String(rec.min));
 		await this.openView(DECK_VIEW);
 		if (flight) new BoardingPassModal(this.app, flight, () => void this.openView(DECK_VIEW)).open();
 	}
@@ -306,16 +310,22 @@ export default class BrainstormerPlugin extends Plugin {
 			if (!from || !min || !Number.isFinite(min)) return this.openBook({ minutes: min, tag: p.tag, task: p.task, to: p.to });
 			const s = this.settings;
 			const chosen = findAirport(p.to);
+			const aircraft = p.aircraft || s.defaultAircraft;
+			const weather = p.weather || s.defaultWeather;
 			const options = destinationsFor(from, allAirports(), {
 				minutes: min,
-				cruiseKmh: s.cruiseKmh,
 				tolerance: s.tolerance,
 				includeMedium: s.includeMedium,
-				limit: 5,
+				limit: 12,
+				aircraft,
+				weather,
 			});
-			const to = chosen && chosen.iata !== from.iata ? chosen : shuffleRoute(options)?.to;
-			if (!to) return this.openBook({ minutes: min });
-			await this.board({ from, to, km: distanceKm(from, to), minutes: min, tag: p.tag, task: p.task, fromShortcut: p.source === "shortcut" });
+			// Closest fits first, so a Shortcut's timer for `min` minutes lands with the flight.
+			const best = [...options].sort((a, b) => a.offMin - b.offMin).slice(0, 3);
+			const route =
+				chosen && chosen.iata !== from.iata ? routeTo(from, chosen, aircraft, weather, min) : shuffleRoute(best) ?? null;
+			if (!route) return this.openBook({ minutes: min, to: p.to });
+			await this.board({ from, to: route.to, est: route.est, tag: p.tag, task: p.task, fromShortcut: p.source === "shortcut" });
 		}
 	}
 }

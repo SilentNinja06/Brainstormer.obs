@@ -1,6 +1,6 @@
 /* Minimal stand-in for the Obsidian API — enough to run the plugin in a browser
  * for screenshots. Not shipped. */
-type Attrs = { cls?: string | string[]; text?: string; attr?: Record<string, string | number>; type?: string };
+type Attrs = { cls?: string | string[]; text?: string; attr?: Record<string, string | number>; type?: string; value?: string };
 
 function apply(el: HTMLElement, o?: Attrs | string) {
 	if (!o) return el;
@@ -8,6 +8,7 @@ function apply(el: HTMLElement, o?: Attrs | string) {
 	if (o.cls) el.className = Array.isArray(o.cls) ? o.cls.join(" ") : o.cls;
 	if (o.text !== undefined) el.textContent = o.text;
 	if (o.type) el.setAttribute("type", o.type);
+	if (o.value !== undefined) (el as HTMLInputElement).value = o.value;
 	if (o.attr) for (const [k, v] of Object.entries(o.attr)) el.setAttribute(k, String(v));
 	return el;
 }
@@ -53,7 +54,7 @@ export class ItemView {
 	registerDomEvent() {}
 }
 export class PluginSettingTab { containerEl = document.createElement("div"); constructor(public app: any, public plugin: any) {} }
-export class Setting { constructor(_: HTMLElement) {} setName() { return this; } setDesc() { return this; } setHeading() { return this; } addText() { return this; } addToggle() { return this; } addButton() { return this; } addTextArea() { return this; } }
+export class Setting { constructor(_: HTMLElement) {} setName() { return this; } setDesc() { return this; } setHeading() { return this; } addText() { return this; } addToggle() { return this; } addButton() { return this; } addTextArea() { return this; } addDropdown() { return this; } }
 export class WorkspaceLeaf {}
 export class Plugin {
 	constructor(public app: any, public manifest: any) {}

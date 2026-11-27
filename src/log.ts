@@ -41,6 +41,14 @@ export interface BoardRecord extends BaseRecord {
 	tag?: string;
 	task?: string;
 	dev?: string;
+	/** Aircraft id (src/perf.ts). Older records have none. */
+	ac?: string;
+	/** Weather id (src/perf.ts). */
+	wx?: string;
+	/** Cruise altitude, ft. */
+	alt?: number;
+	/** Flight plan: [phase, minutes, km] per leg, summing to `min` and `km`. */
+	plan?: [string, number, number][];
 }
 
 export interface NoteRecord extends BaseRecord {

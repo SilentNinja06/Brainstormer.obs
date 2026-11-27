@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bearing, distanceKm, interpolate } from "../src/geo";
 import { allAirports, findAirport, searchAirports } from "../src/airports";
-import { destinationsFor, minutesForKm } from "../src/routes";
+import { destinationsFor, searchRoutes } from "../src/routes";
 import { tierFor, totals, TIERS, lastLanding, currentAirport } from "../src/stats";
 import { reduceFlights } from "../src/flights";
 import type { LogRecord } from "../src/log";
@@ -40,19 +40,31 @@ describe("airports", () => {
 
 describe("destinationsFor", () => {
 	const from = findAirport("LHR")!;
-	const q = { minutes: 60, cruiseKmh: 750, tolerance: 0.15, includeMedium: true, limit: 12 };
-	it("offers routes whose flying time fits the focus length", () => {
+	const q = { minutes: 120, tolerance: 0.15, includeMedium: true, limit: 12, aircraft: "auto", weather: "typical" };
+	it("offers routes whose estimated flight time fits, shortest first", () => {
 		const opts = destinationsFor(from, allAirports(), q);
 		expect(opts).toHaveLength(12);
-		for (const o of opts) expect(Math.abs(minutesForKm(o.km, 750) - 60)).toBeLessThanOrEqual(9);
+		for (const o of opts) expect(Math.abs(o.minutes - 120)).toBeLessThanOrEqual(18);
+		for (let i = 1; i < opts.length; i++) expect(opts[i].minutes).toBeGreaterThanOrEqual(opts[i - 1].minutes);
 	});
 	it("always offers something, even for tiny or huge sessions", () => {
 		expect(destinationsFor(from, allAirports(), { ...q, minutes: 5 }).length).toBeGreaterThan(0);
-		expect(destinationsFor(from, allAirports(), { ...q, minutes: 2000 }).length).toBeGreaterThan(0);
+		expect(destinationsFor(from, allAirports(), { ...q, minutes: 1100 }).length).toBeGreaterThan(0);
 	});
-	it("never offers the origin or a same-city hop", () => {
-		const opts = destinationsFor(from, allAirports(), { ...q, minutes: 3 });
-		for (const o of opts) expect(o.km).toBeGreaterThanOrEqual(30);
+	it("never offers the origin or a same-city hop, and respects aircraft range", () => {
+		for (const o of destinationsFor(from, allAirports(), { ...q, minutes: 5 })) expect(o.km).toBeGreaterThanOrEqual(30);
+		for (const o of destinationsFor(from, allAirports(), { ...q, minutes: 600, aircraft: "atr72" })) expect(o.km).toBeLessThanOrEqual(1500);
+	});
+});
+
+describe("searchRoutes", () => {
+	it("lists matches by flight time from where you are, nearest first", () => {
+		const from = findAirport("BLI")!;
+		const r = searchRoutes(from, allAirports(), (a) => a.country === "US" && a.large, "auto", "typical", 10);
+		expect(r[0].minutes).toBeLessThan(60);
+		for (let i = 1; i < r.length; i++) expect(r[i].minutes).toBeGreaterThanOrEqual(r[i - 1].minutes);
+		const sea = r.find((o) => o.to.iata === "SEA");
+		expect(sea).toBeDefined();
 	});
 });
 

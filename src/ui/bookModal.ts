@@ -1,9 +1,11 @@
 import { App, Modal, Notice, setIcon } from "obsidian";
 import type BrainstormerPlugin from "../main";
 import { allAirports, findAirport, type Airport } from "../airports";
-import { destinationsFor, shuffleRoute, type RouteOption } from "../routes";
+import { destinationsFor, routeTo, shuffleRoute, type RouteOption } from "../routes";
+import { AIRCRAFT, AUTO, WEATHER, altitudeLabel } from "../perf";
 import { hm, km } from "../format";
 import { AirportSuggestModal } from "./airportSuggest";
+import { DestinationSuggestModal } from "./destinationSuggest";
 
 export interface BookPrefill {
 	minutes?: number;
@@ -12,17 +14,21 @@ export interface BookPrefill {
 	to?: string;
 }
 
-/** Pick a focus length, then a destination that fits it, then board. */
+/** Pick a focus length, aircraft and weather, then a destination that fits, then board. */
 export class BookModal extends Modal {
 	private minutes: number;
 	private origin: Airport | undefined;
 	private choice: RouteOption | undefined;
 	private tag: string | undefined;
 	private task = "";
+	private aircraft: string;
+	private weather: string;
 	private options: RouteOption[] = [];
+	private pinned: Airport | undefined;
 	private listEl!: HTMLElement;
 	private boardBtn!: HTMLButtonElement;
 	private summaryEl!: HTMLElement;
+	private detailEl!: HTMLElement;
 
 	constructor(app: App, private plugin: BrainstormerPlugin, prefill: BookPrefill = {}) {
 		super(app);
@@ -31,9 +37,10 @@ export class BookModal extends Modal {
 		this.origin = plugin.currentLocation();
 		this.tag = prefill.tag;
 		this.task = prefill.task ?? "";
-		this.pendingTo = prefill.to;
+		this.aircraft = s.defaultAircraft;
+		this.weather = s.defaultWeather;
+		this.pinned = findAirport(prefill.to);
 	}
-	private pendingTo: string | undefined;
 
 	onOpen(): void {
 		this.modalEl.addClass("bs-modal", "bs-book");
@@ -81,6 +88,7 @@ export class BookModal extends Modal {
 				new AirportSuggestModal(this.app, (a) => {
 					this.origin = a;
 					this.choice = undefined;
+					this.pinned = undefined;
 					this.render();
 				}, "Depart from…").open();
 		} else if (this.plugin.store.flights.length) {
@@ -90,52 +98,76 @@ export class BookModal extends Modal {
 		// Duration
 		const dur = c.createDiv({ cls: "bs-section" });
 		const durHead = dur.createDiv({ cls: "bs-section-head" });
-		durHead.createSpan({ cls: "bs-eyebrow", text: "Focus for" });
+		durHead.createSpan({ cls: "bs-eyebrow", text: "Focus for about" });
 		const durVal = durHead.createSpan({ cls: "bs-dur-val", text: hm(this.minutes) });
 		const chips = dur.createDiv({ cls: "bs-chips" });
 		const chipEls: HTMLElement[] = [];
+		const slider = dur.createEl("input", { type: "range", cls: "bs-slider", attr: { min: 15, max: 900, step: 5, "aria-label": "Focus minutes" } });
+		const setMinutes = (m: number, fromChip = false) => {
+			this.minutes = clampMin(m);
+			durVal.setText(hm(this.minutes));
+			if (fromChip) slider.value = String(this.minutes);
+			chipEls.forEach((el, i) => el.toggleClass("is-active", s.presets[i] === this.minutes));
+			this.pinned = undefined;
+			this.choice = undefined;
+			this.refreshRoutes();
+		};
 		for (const p of s.presets) {
 			const chip = chips.createEl("button", { cls: "bs-chip", text: hm(p) });
 			chipEls.push(chip);
 			chip.toggleClass("is-active", p === this.minutes);
 			chip.onclick = () => setMinutes(p, true);
 		}
-		const slider = dur.createEl("input", { type: "range", cls: "bs-slider", attr: { min: 5, max: 360, step: 5, "aria-label": "Focus minutes" } });
+		chips.after(slider);
 		slider.value = String(this.minutes);
-		const setMinutes = (m: number, fromChip = false) => {
-			this.minutes = clampMin(m);
-			durVal.setText(hm(this.minutes));
-			if (fromChip) slider.value = String(this.minutes);
-			chipEls.forEach((el, i) => el.toggleClass("is-active", s.presets[i] === this.minutes));
+		slider.oninput = () => setMinutes(Number(slider.value));
+
+		// Aircraft + weather
+		const cabin = c.createDiv({ cls: "bs-section bs-cabin" });
+		const acWrap = cabin.createDiv({ cls: "bs-field" });
+		acWrap.createDiv({ cls: "bs-eyebrow", text: "Aircraft" });
+		const acSel = acWrap.createEl("select", { cls: "dropdown bs-select" });
+		acSel.createEl("option", { value: AUTO, text: "Automatic (by route)" });
+		for (const a of AIRCRAFT) acSel.createEl("option", { value: a.id, text: a.name });
+		acSel.value = this.aircraft;
+		acSel.onchange = () => {
+			this.aircraft = acSel.value;
 			this.refreshRoutes();
 		};
-		slider.oninput = () => setMinutes(Number(slider.value));
+		const wxWrap = cabin.createDiv({ cls: "bs-field" });
+		wxWrap.createDiv({ cls: "bs-eyebrow", text: "Weather" });
+		const wxSel = wxWrap.createEl("select", { cls: "dropdown bs-select" });
+		for (const w of WEATHER) wxSel.createEl("option", { value: w.id, text: w.name });
+		wxSel.value = this.weather;
+		wxSel.onchange = () => {
+			this.weather = wxSel.value;
+			this.refreshRoutes();
+		};
 
 		// Destinations
 		const dest = c.createDiv({ cls: "bs-section" });
 		const destHead = dest.createDiv({ cls: "bs-section-head" });
-		destHead.createSpan({ cls: "bs-eyebrow", text: "Destination" });
+		destHead.createSpan({ cls: "bs-eyebrow", text: "Destination · shortest first" });
 		const tools = destHead.createDiv({ cls: "bs-tools" });
 		const shuffle = tools.createEl("button", { cls: "clickable-icon bs-icon-btn", attr: { "aria-label": "Surprise me" } });
 		setIcon(shuffle, "shuffle");
 		shuffle.onclick = () => {
-			const pick = shuffleRoute(this.options.slice(0, Math.max(3, this.options.length)));
+			const pick = shuffleRoute(this.options);
 			if (pick) this.select(pick);
 		};
 		const search = tools.createEl("button", { cls: "clickable-icon bs-icon-btn", attr: { "aria-label": "Fly somewhere specific" } });
 		setIcon(search, "search");
 		search.onclick = () =>
-			new AirportSuggestModal(this.app, (a) => {
-				if (a.iata === origin.iata) return new Notice("That's where you are.");
-				const opt = this.optionFor(a);
-				this.minutes = clampMin(Math.round(opt.km / s.cruiseKmh * 60));
-				slider.value = String(Math.min(360, this.minutes));
+			new DestinationSuggestModal(this.app, origin, this.aircraft, this.weather, (o) => {
+				this.pinned = o.to;
+				this.minutes = clampMin(o.minutes);
+				slider.value = String(this.minutes);
 				durVal.setText(hm(this.minutes));
 				chipEls.forEach((el, i) => el.toggleClass("is-active", s.presets[i] === this.minutes));
 				this.refreshRoutes();
-				this.select(opt);
-			}, "Fly to…").open();
+			}).open();
 		this.listEl = dest.createDiv({ cls: "bs-dest-list" });
+		this.detailEl = dest.createDiv({ cls: "bs-route-detail" });
 
 		// Purpose
 		const purpose = c.createDiv({ cls: "bs-section" });
@@ -162,63 +194,68 @@ export class BookModal extends Modal {
 		this.boardBtn.onclick = () => this.board();
 
 		this.refreshRoutes();
-		if (this.pendingTo) {
-			const a = findAirport(this.pendingTo);
-			this.pendingTo = undefined;
-			if (a && a.iata !== origin.iata) this.select(this.optionFor(a));
-		}
-	}
-
-	private optionFor(a: Airport): RouteOption {
-		const existing = this.options.find((o) => o.to.iata === a.iata);
-		if (existing) return existing;
-		const [opt] = destinationsFor(this.origin!, [a], {
-			minutes: this.minutes,
-			cruiseKmh: this.plugin.settings.cruiseKmh,
-			tolerance: 10,
-			includeMedium: true,
-			limit: 1,
-		});
-		return opt;
 	}
 
 	private refreshRoutes(): void {
 		const s = this.plugin.settings;
-		this.options = destinationsFor(this.origin!, allAirports(), {
+		const origin = this.origin!;
+		this.options = destinationsFor(origin, allAirports(), {
 			minutes: this.minutes,
-			cruiseKmh: s.cruiseKmh,
 			tolerance: s.tolerance,
 			includeMedium: s.includeMedium,
 			limit: 12,
+			aircraft: this.aircraft,
+			weather: this.weather,
 		});
-		if (this.choice && !this.options.some((o) => o.to.iata === this.choice!.to.iata)) {
-			// keep a hand-picked destination visible at the top
-			this.options.unshift(this.choice);
+		// A hand-picked destination stays chosen (re-estimated for the new aircraft/weather).
+		const keep = this.pinned ?? this.choice?.to;
+		this.choice = undefined;
+		if (keep) {
+			const o = routeTo(origin, keep, this.aircraft, this.weather, this.minutes);
+			if (o) {
+				this.options = this.options.filter((x) => x.to.iata !== o.to.iata);
+				this.options.push(o);
+				this.options.sort((x, y) => x.minutes - y.minutes);
+				this.choice = o;
+			} else if (this.pinned) {
+				new Notice(`${keep.city} is out of range for that aircraft.`);
+				this.pinned = undefined;
+			}
 		}
-		if (!this.choice && this.options.length) this.choice = this.options[0];
+		if (!this.choice) this.choice = [...this.options].sort((x, y) => x.offMin - y.offMin)[0];
 		this.renderList();
 	}
 
 	private select(o: RouteOption): void {
 		this.choice = o;
-		if (!this.options.includes(o)) this.options.unshift(o);
 		this.renderList();
 	}
 
 	private renderList(): void {
 		const list = this.listEl;
 		list.empty();
+		if (!this.options.length) list.createDiv({ cls: "bs-muted", text: "No airports in range for that aircraft. Try Automatic." });
 		for (const o of this.options) {
 			const row = list.createEl("button", { cls: "bs-dest" });
 			row.toggleClass("is-active", this.choice?.to.iata === o.to.iata);
 			row.createSpan({ cls: "bs-code", text: o.to.iata });
 			const t = row.createDiv({ cls: "bs-dest-text" });
 			t.createDiv({ cls: "bs-dest-city", text: o.to.city });
-			t.createDiv({ cls: "bs-muted", text: `${o.to.country} · ${km(o.km)}` });
-			row.onclick = () => this.select(o);
+			t.createDiv({ cls: "bs-muted", text: `${hm(o.minutes)} · ${o.to.country}` });
+			row.onclick = () => {
+				this.pinned = undefined;
+				this.select(o);
+			};
 		}
 		const c = this.choice;
-		this.summaryEl?.setText(c ? `${this.origin!.iata} → ${c.to.iata} · ${hm(this.minutes)}` : "");
+		this.detailEl.empty();
+		if (c) {
+			const e = c.est;
+			const wind = Math.round(e.windKt);
+			const windText = Math.abs(wind) < 5 ? "light winds" : wind > 0 ? `${wind} kt tailwind` : `${-wind} kt headwind`;
+			this.detailEl.setText(`${e.aircraft.name} · ${km(c.km)} · ${altitudeLabel(e.cruiseFt)} · ${windText} · ${hm(e.airMin)} in the air`);
+		}
+		this.summaryEl?.setText(c ? `${this.origin!.iata} → ${c.to.iata} · ${hm(c.minutes)} gate to gate` : "");
 		if (this.boardBtn) this.boardBtn.disabled = !c;
 	}
 
@@ -228,8 +265,7 @@ export class BookModal extends Modal {
 		await this.plugin.board({
 			from: this.origin,
 			to: this.choice.to,
-			km: this.choice.km,
-			minutes: this.minutes,
+			est: this.choice.est,
 			tag: this.tag,
 			task: this.task.trim() || undefined,
 		});
@@ -238,6 +274,6 @@ export class BookModal extends Modal {
 }
 
 function clampMin(m: number): number {
-	if (!Number.isFinite(m)) return 25;
-	return Math.max(1, Math.min(600, Math.round(m)));
+	if (!Number.isFinite(m)) return 45;
+	return Math.max(5, Math.min(1200, Math.round(m)));
 }

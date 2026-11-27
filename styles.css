@@ -111,6 +111,12 @@ body {
 
 .bs-suggest { display: flex; align-items: center; gap: 12px; }
 
+.bs-cabin { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bs-field { min-width: 0; }
+.bs-select { width: 100%; margin-top: 6px; }
+.bs-route-detail { margin-top: 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); font-family: var(--font-monospace); line-height: 1.5; }
+.bs-deck-ac { margin-top: 4px; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
+
 /* ── boarding pass ───────────────────────────────────────────────── */
 
 .bs-pass {

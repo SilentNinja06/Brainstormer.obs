@@ -9,6 +9,7 @@ import { DeckView } from "../src/ui/deckView";
 import { LogbookView } from "../src/ui/logbookView";
 import { findAirport } from "../src/airports";
 import { distanceKm } from "../src/geo";
+import { estimate } from "../src/perf";
 
 const now = Date.now();
 const iso = (t: number) => new Date(t).toISOString();
@@ -19,23 +20,25 @@ const legs: [string, string, number, string, number][] = [
 	["CPH", "ARN", 60, "Reading", 6], ["ARN", "HEL", 45, "Planning", 5], ["HEL", "IST", 210, "Deep work", 4],
 	["IST", "ATH", 90, "Writing", 3], ["ATH", "FCO", 120, "Creative", 2], ["FCO", "BCN", 90, "Study", 1],
 ];
-for (const [i, [a, b, min, tag, daysAgo]] of legs.entries()) {
+const isBook = new URLSearchParams(location.search).get("view") === "book";
+for (const [i, [a, b, min, tag, daysAgo]] of (isBook ? [] : legs).entries()) {
 	const t = now - daysAgo * D;
 	const id = `f_demo${i}`;
 	recs.push({ id, t: "board", f: id, at: iso(t), from: a, to: b, km: Math.round(distanceKm(findAirport(a)!, findAirport(b)!)), min, seat: `${3 + i}C`, tag });
 	recs.push({ id: `end:${id}`, t: i === 4 ? "divert" : "land", f: id, at: iso(t + (i === 4 ? 20 : min) * 60_000) });
 }
-recs.push({ id: "n_demo", t: "note", f: "f_demo8", at: iso(now - D + 91 * 60_000), text: "Chapter outline finished. Placeholder note text." });
+if (!isBook) recs.push({ id: "n_demo", t: "note", f: "f_demo8", at: iso(now - D + 91 * 60_000), text: "Chapter outline finished. Placeholder note text." });
 const active = new URLSearchParams(location.search).get("view") === "deck";
 if (active) {
-	recs.push({ id: "f_live", t: "board", f: "f_live", at: iso(now - 17 * 60_000), from: "BCN", to: "LIS", km: Math.round(distanceKm(findAirport("BCN")!, findAirport("LIS")!)), min: 75, seat: "14A", tag: "Deep work", task: "Draft the project brief" });
+	const e = estimate(findAirport("BCN")!, findAirport("LIS")!, "auto", "typical")!;
+	recs.push({ id: "f_live", t: "board", f: "f_live", at: iso(now - 31 * 60_000), from: "BCN", to: "LIS", km: Math.round(e.km), min: Math.round(e.blockMin), seat: "14A", tag: "Deep work", task: "Draft the project brief", ac: e.aircraft.id, wx: e.weather.id, alt: Math.round(e.cruiseFt), plan: e.plan });
 }
 
 const vault = new MemVault();
 vault.files.set("Brainstormer/Flight log.md", LOG_HEADER + "\n\n" + recs.map((r) => serializeRecord(r) + "\n").join(""));
 const app: any = { vault, workspace: {}, loadLocalStorage: () => "dev_preview", saveLocalStorage: () => {} };
 const plugin: any = new (BrainstormerPlugin as any)(app, {});
-plugin.settings = mergeSettings({ homeAirport: "LHR" });
+plugin.settings = mergeSettings({ homeAirport: "BLI" });
 plugin.store = new FlightStore(app, () => plugin.settings.logPath, [], async () => {});
 plugin.openView = async () => {};
 

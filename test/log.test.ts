@@ -10,7 +10,7 @@ const rec = (id: string, extra: Partial<LogRecord> = {}): LogRecord => ({
 describe("parseLog (golden file)", () => {
 	const p = parseLog(golden);
 	it("reads every valid record once, in file order", () => {
-		expect(p.records.map((r) => r.id)).toEqual(["f_a", "p_1", "r_1", "end:f_a", "n_1", "f_b", "end:f_b", "f_c", "x_1"]);
+		expect(p.records.map((r) => r.id)).toEqual(["f_a", "p_1", "r_1", "end:f_a", "n_1", "f_b", "end:f_b", "f_c", "x_1", "f_e", "end:f_e"]);
 	});
 	it("repairs smart quotes and list markers (Aug 11–13)", () => {
 		expect(p.records.find((r) => r.id === "f_c")?.to).toBe("FRA");
@@ -21,6 +21,9 @@ describe("parseLog (golden file)", () => {
 	});
 	it("counts unreadable lines instead of throwing (Aug 26 shred)", () => {
 		expect(p.badLines).toBe(2);
+	});
+	it("reads the aircraft, weather and plan fields added in 0.3.0", () => {
+		expect(p.records.find((r) => r.id === "f_e")).toMatchObject({ ac: "q400", wx: "typical", alt: 14000 });
 	});
 	it("keeps unknown record kinds and fields", () => {
 		expect(p.records.find((r) => r.id === "x_1")).toMatchObject({ t: "future-kind", extra: true });
@@ -58,7 +61,7 @@ describe("planAppend data safety", () => {
 		const plan = planAppend("", [rec("new")], [], golden);
 		expect(plan.healed).toBe(true);
 		expect(plan.content!.startsWith(golden)).toBe(true);
-		expect(parseLog(plan.content!).records).toHaveLength(10);
+		expect(parseLog(plan.content!).records).toHaveLength(12);
 	});
 	it("re-adds known records that vanished from disk (union with disk)", () => {
 		const disk = LOG_HEADER + "\n\n" + serializeRecord(rec("a")) + "\n";

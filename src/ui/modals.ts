@@ -3,6 +3,7 @@ import type BrainstormerPlugin from "../main";
 import { findAirport } from "../airports";
 import type { Flight } from "../flights";
 import { elapsedMs, kmFlown } from "../flights";
+import { altitudeLabel, findAircraft, findWeather } from "../perf";
 import { cityOf, dateShort, gateFor, hash, hm, km, timeOfDay } from "../format";
 import { tierFor, totals } from "../stats";
 import { renderGlobe } from "./globe";
@@ -36,6 +37,10 @@ export function renderPass(parent: HTMLElement, f: Flight, opts: { status?: stri
 	cell("Gate", gateFor(f.id));
 	cell("Seat", f.seat || "—");
 	cell("Distance", km(f.km));
+	const ac = findAircraft(f.ac);
+	if (ac) cell("Aircraft", ac.name.replace(/^(Airbus|Boeing|Embraer|De Havilland) /, ""));
+	if (f.alt) cell("Cruise", altitudeLabel(f.alt));
+	if (f.wx) cell("Weather", findWeather(f.wx).name);
 	if (f.tag) cell("Purpose", f.tag);
 
 	if (f.task) pass.createDiv({ cls: "bs-pass-task", text: f.task });

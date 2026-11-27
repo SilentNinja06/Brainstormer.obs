@@ -20,6 +20,17 @@ To also get pre-releases (`x.y.z-beta.n`), turn on beta versions for it in BRAT.
 - **Book a flight**: ribbon plane icon, or the command *Brainstormer: Book a flight*.
   Choose a duration, pick a destination (or shuffle, or search for a specific one),
   tag what you're working on, and board.
+- **Realistic flight times**: each route is flown phase by phase (taxi, take-off,
+  climb, cruise, descent, approach, taxi-in) for the chosen aircraft and weather.
+  Short hops stay low and slow, and the jet stream speeds you up eastbound and slows
+  you down westbound. Bellingham → Seattle is about 40 minutes on a Dash 8;
+  Bellingham → Phoenix is about 2h 40m on a 737 MAX. Destinations are listed by flight
+  time from where you are, shortest first.
+- **Aircraft**: Automatic (what an airline would typically fly on that route), or pick
+  one of 12 types from the ATR 72 to the A350-900ULR. Routes beyond the aircraft's
+  range aren't offered.
+- **Weather**: calm, typical winds, strong jet stream, thunderstorms (re-routing and
+  holding), fog (low-visibility taxi and holding), or snow (de-icing).
 - **Flight deck**: a globe that follows your plane, a countdown, and Pause, Note and
   Divert (end early, credited for the distance flown).
 - **Logbook**: your card tier, total distance, times around the Earth, streak,
@@ -48,7 +59,8 @@ obsidian://brainstormer?action=deck
 obsidian://brainstormer?action=logbook
 ```
 
-`action=board` picks a destination that fits automatically (add `&to=CDG` to choose).
+`action=board` picks a destination whose flight time is closest to `min` (add `&to=CDG`
+to choose, `&aircraft=b38m` or `&weather=storms` to override your defaults).
 `source=shortcut` stops it calling your board Shortcut back.
 
 ## For other plugins
@@ -70,6 +82,23 @@ See `src/api.ts`.
 Every flight event is one line in `Brainstormer/Flight log.md` (configurable). The file
 is a normal note, so it syncs, and it's append-only. Removing a flight adds a `void`
 line rather than deleting anything. Please don't hand-edit or reorder the lines.
+
+## How flight times are estimated
+
+`src/perf.ts` builds a flight plan for each route:
+
+- **Cruise level** is the aircraft's typical cruise altitude, lowered on short routes
+  so the climb and descent fit.
+- **Climb, cruise and descent** use the aircraft's typical climb and descent rates and
+  speeds. Cruise speed is lower at lower altitudes.
+- **Winds aloft** are a westerly jet stream, strongest at 30–60° latitude, with light
+  easterlies in the tropics. Its along-track component changes your ground speed.
+- **Taxi** times depend on airport size. Weather adds holding, de-icing, slower taxi,
+  or storm re-routing.
+
+Performance figures are rounded typical values from manufacturers' public
+specifications. Certified flight-manual tables aren't public. Against real schedules,
+estimates land within about 20% (e.g. JFK→LHR 6h 08m, LHR→JFK 7h 42m).
 
 ## Credits
 

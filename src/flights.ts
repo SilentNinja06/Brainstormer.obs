@@ -1,4 +1,5 @@
 import type { BoardRecord, LogRecord } from "./log";
+import type { PlanStep } from "./perf";
 
 export type Outcome = "active" | "landed" | "diverted";
 
@@ -18,6 +19,11 @@ export interface Flight {
 	tag?: string;
 	task?: string;
 	dev?: string;
+	ac?: string;
+	wx?: string;
+	alt?: number;
+	/** Phase-by-phase plan, scaled to `min` minutes and `km`. */
+	plan?: PlanStep[];
 	boardedAt: number;
 	pauses: Pause[];
 	endedAt?: number;
@@ -59,6 +65,10 @@ export function reduceFlights(records: LogRecord[]): Flight[] {
 			tag: typeof r.tag === "string" ? r.tag : undefined,
 			task: typeof r.task === "string" ? r.task : undefined,
 			dev: typeof r.dev === "string" ? r.dev : undefined,
+			ac: typeof r.ac === "string" ? r.ac : undefined,
+			wx: typeof r.wx === "string" ? r.wx : undefined,
+			alt: typeof r.alt === "number" ? r.alt : undefined,
+			plan: readPlan(r.plan, r.min, r.km),
 			boardedAt: at,
 			pauses: [],
 			outcome: "active",
@@ -92,6 +102,23 @@ export function reduceFlights(records: LogRecord[]): Flight[] {
 	}
 	for (const r of records) if (r.t === "void") flights.delete(r.f);
 	return [...flights.values()].sort((a, b) => a.boardedAt - b.boardedAt);
+}
+
+const PLAN_PHASES = new Set(["taxi", "takeoff", "climb", "cruise", "descent", "holding", "approach", "taxi-in"]);
+
+/** Validate a stored plan and scale it to the flight's minutes and km, so a
+ * hand-edited or rounded plan can never disagree with the timer. */
+export function readPlan(v: unknown, min: number, km: number): PlanStep[] | undefined {
+	if (!Array.isArray(v) || !v.length) return undefined;
+	const steps: PlanStep[] = [];
+	for (const s of v) {
+		if (!Array.isArray(s) || !PLAN_PHASES.has(s[0]) || typeof s[1] !== "number" || typeof s[2] !== "number" || s[1] < 0 || s[2] < 0) return undefined;
+		steps.push([s[0], s[1], s[2]] as PlanStep);
+	}
+	const tMin = steps.reduce((a, s) => a + s[1], 0);
+	const tKm = steps.reduce((a, s) => a + s[2], 0);
+	if (tMin <= 0) return undefined;
+	return steps.map(([p, m, k]) => [p, (m / tMin) * min, tKm > 0 ? (k / tKm) * km : 0] as PlanStep);
 }
 
 export const durationMs = (f: Flight) => f.min * 60_000;
@@ -144,18 +171,54 @@ export function currentFlight(flights: Flight[]): Flight | undefined {
 	return undefined;
 }
 
+/** Where along the plan the flight is: the current step and minutes into it. */
+function planPosition(plan: PlanStep[], elapsedMin: number): { i: number; into: number } {
+	let t = 0;
+	for (let i = 0; i < plan.length; i++) {
+		if (elapsedMin < t + plan[i][1]) return { i, into: elapsedMin - t };
+		t += plan[i][1];
+	}
+	return { i: plan.length - 1, into: plan[plan.length - 1][1] };
+}
+
+/** Share of the route's distance covered (0..1). With a plan, the plane sits
+ * at the gate while taxiing and holds position in a hold; without one, it
+ * moves in step with time. */
+export function routeProgress(f: Flight, now: number): number {
+	if (!f.plan || f.km <= 0) return progress(f, now);
+	const { i, into } = planPosition(f.plan, elapsedMs(f, now) / 60_000);
+	let km = 0;
+	for (let j = 0; j < i; j++) km += f.plan[j][2];
+	const step = f.plan[i];
+	if (step[1] > 0) km += step[2] * Math.min(1, into / step[1]);
+	return Math.min(1, km / f.km);
+}
+
 /** Kilometres credited: the full route if landed, the share flown if diverted. */
 export function kmFlown(f: Flight, now: number): number {
 	if (f.outcome === "landed") return f.km;
-	return f.km * progress(f, now);
+	return f.km * routeProgress(f, now);
 }
 
-export type Phase = "boarding" | "climb" | "cruise" | "descent" | "paused" | "landed" | "diverted";
+export type Phase =
+	| "boarding"
+	| "taxi"
+	| "takeoff"
+	| "climb"
+	| "cruise"
+	| "descent"
+	| "holding"
+	| "approach"
+	| "taxi-in"
+	| "paused"
+	| "landed"
+	| "diverted";
 
 export function phase(f: Flight, now: number): Phase {
 	if (f.outcome === "landed") return "landed";
 	if (f.outcome === "diverted") return "diverted";
 	if (isPaused(f)) return "paused";
+	if (f.plan) return f.plan[planPosition(f.plan, elapsedMs(f, now) / 60_000).i][0];
 	const p = progress(f, now);
 	if (p < 0.005) return "boarding";
 	if (p < 0.1) return "climb";
