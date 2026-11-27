@@ -42,43 +42,76 @@ The timer runs on the wall clock. If you close Obsidian mid-flight, the flight k
 going and lands on time. Open it later and it's there. A flight started on one device
 shows on the others through Sync.
 
-## Blocking distractions (iOS / macOS Shortcuts)
+## Blocking distractions: Shortcuts recipes (iPhone, iPad, Mac)
 
-Obsidian plugins can't block apps or set a Focus mode, but Shortcuts can.
+Obsidian plugins can't block apps, set a Focus or start a lock-screen timer,
+but Shortcuts can. Brainstormer works with Shortcuts in two directions:
 
-1. In Shortcuts, make a shortcut called **Board flight** that:
-   - *Set Focus*: turn **Do Not Disturb** (or your own Focus) **On**
-   - *Start Timer* for **Shortcut Input** minutes (lock-screen countdown and an alarm at landing)
-2. Make a shortcut called **Land flight**: *Set Focus*: turn it **Off**.
-3. In Brainstormer settings, put those names in *On boarding / On landing, run Shortcut*.
+- **Brainstormer → Shortcuts.** When you board or land, it runs the Shortcut
+  named in **Settings → Shortcuts**. On boarding, the flight's minutes are passed
+  as input.
+- **Shortcuts → Brainstormer.** A Shortcut starts a flight with a link:
 
-Or start flights from Shortcuts, the Lock Screen or the Action button with a URL:
+| Link | Does |
+|---|---|
+| `obsidian://brainstormer?action=board&min=45&source=shortcut` | boards a 45-minute flight right away, picking a destination that fits |
+| `obsidian://brainstormer?action=book&min=45` | opens booking with 45 minutes chosen |
+| `obsidian://brainstormer?action=deck` | opens the flight deck |
+| `obsidian://brainstormer?action=logbook` | opens the logbook |
 
-```
-obsidian://brainstormer?action=board&min=45&tag=Writing&source=shortcut
-obsidian://brainstormer?action=book&min=25
-obsidian://brainstormer?action=deck
-obsidian://brainstormer?action=logbook
-```
+Optional extras: `&tag=Writing`, `&task=Draft%20chapter`, `&to=CDG`,
+`&aircraft=b38m`, `&weather=storms`. Add `&vault=Your%20Vault%20Name` if you have
+more than one vault.
 
-`action=board` picks a destination whose flight time is closest to `min` (add `&to=CDG`
-to choose, `&aircraft=b38m` or `&weather=storms` to override your defaults).
-`source=shortcut` stops it calling your board Shortcut back.
+### 1. "Board flight": Focus on and a timer when you board
 
-## For other plugins
+1. **Shortcuts → +**, name it **Board flight**.
+2. **Get Numbers from Input** (it receives the flight's minutes).
+3. **Set Focus**: turn **Do Not Disturb** (or your own Focus, e.g. *Work*) **On**,
+   **Until Turned Off**.
+4. **Start Timer** for **Numbers** **minutes**. This gives you the lock-screen
+   countdown, and the alarm when you land.
+5. In Brainstormer settings, set **On boarding, run Shortcut** to `Board flight`.
 
-Brainstormer exposes a read-only status API (MERIDIAN Dashboard's Flights card uses it):
+If you made a Focus just for flights, you can choose which apps and people may
+interrupt it (Settings → Focus). That's the closest iOS gets to blocking apps.
 
-```ts
-const api = app.plugins.plugins["brainstormer"]?.api; // check api.version === 1
-api.activeFlight();   // { from, to, remainingMs, progress, dueAt, paused, phase, … } | null
-api.location();       // { iata, city, country } | null
-api.onChange(cb);     // returns an unsubscribe function
-api.openBook(); api.openDeck();
-api.renderGlobe?.(el, 240); // 0.5+: draws the globe into an element
-```
+### 2. "Land flight": everything back to normal
 
-See `src/api.ts`.
+1. A new shortcut named **Land flight**.
+2. **Set Focus**: turn the same Focus **Off**.
+3. In Brainstormer settings, set **On landing, run Shortcut** to `Land flight`.
+   It runs when a flight lands or you divert.
+
+### 3. Start a flight from the Action Button or a widget
+
+1. A new shortcut named **Focus flight**.
+2. **Ask for Input**: Number, prompt "How many minutes?", default `45`.
+3. **Set Focus**: **On**, **Until Turned Off**.
+4. **Start Timer** for **Provided Input** **minutes**.
+5. **Open URLs**:
+   `obsidian://brainstormer?action=board&min=[Provided Input]&source=shortcut`
+   (insert *Provided Input* as a variable).
+6. Put it on the **Action Button** (Settings → Action Button → Shortcut), a
+   Home Screen icon, or a Lock Screen widget.
+
+`source=shortcut` stops Brainstormer from also running **Board flight**, since
+this shortcut already set the Focus and timer. Brainstormer picks the
+destination whose flight time is closest to your minutes. Your timer ends a few
+minutes either side of landing, because real flights don't come in round numbers.
+
+### 4. Board automatically when a Focus turns on
+
+1. **Shortcuts → Automation → + → Focus** → *Work* (or your study Focus) →
+   **When Turning On**, **Run Immediately**.
+2. **Open URLs**: `obsidian://brainstormer?action=book&min=45`.
+
+Obsidian opens the booking screen, so you pick where to fly.
+
+### On a Mac
+
+The same Shortcuts work from the menu bar or Spotlight. Brainstormer runs your
+**Board flight** and **Land flight** shortcuts on macOS too.
 
 ## Your data
 
