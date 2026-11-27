@@ -14,6 +14,7 @@ import { BookModal, type BookPrefill } from "./ui/bookModal";
 import { BoardingPassModal, ConfirmModal, LandedModal, NoteModal } from "./ui/modals";
 import { DECK_VIEW, DeckView } from "./ui/deckView";
 import { activeStatus, locationStatus, type BrainstormerApi } from "./api";
+import { openViewOnStartup } from "./startup";
 import { LOGBOOK_VIEW, LogbookView } from "./ui/logbookView";
 
 interface PluginData {
@@ -70,6 +71,8 @@ export default class BrainstormerPlugin extends Plugin {
 
 		this.registerView(DECK_VIEW, (leaf) => new DeckView(leaf, this));
 		this.registerView(LOGBOOK_VIEW, (leaf) => new LogbookView(leaf, this));
+		// Open on startup (this device, and only without a dashboard installed).
+		this.app.workspace.onLayoutReady(() => void openViewOnStartup(this.app, "brainstormer", DECK_VIEW));
 		this.addSettingTab(new BrainstormerSettingTab(this.app, this));
 
 		this.addRibbonIcon("plane", "Brainstormer: flight deck", () => {

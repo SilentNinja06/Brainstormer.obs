@@ -3,6 +3,7 @@ import type BrainstormerPlugin from "./main";
 import { findAirport } from "./airports";
 import { AirportSuggestModal } from "./ui/airportSuggest";
 import { AIRCRAFT, AUTO, WEATHER } from "./perf";
+import { startupSetting } from "./startup";
 
 export interface Settings {
 	/** IATA code; "" until the user picks one. */
@@ -75,6 +76,7 @@ export class BrainstormerSettingTab extends PluginSettingTab {
 		const s = this.plugin.settings;
 		const save = () => this.plugin.saveSettings();
 		containerEl.empty();
+		startupSetting(containerEl, this.app, "brainstormer", "the flight deck");
 
 		new Setting(containerEl).setName("Flights").setHeading();
 		const home = findAirport(s.homeAirport);
