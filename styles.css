@@ -201,6 +201,10 @@ body {
 /* ── logbook ─────────────────────────────────────────────────────── */
 
 .bs-logbook { padding: 16px !important; max-width: 640px; margin: 0 auto; }
+/* Obsidian mobile floats its navigation bar over the bottom of a view: leave
+   room so the last thing on the page (e.g. a boarding-pass barcode) isn't hidden. */
+body.is-mobile .bs-deck,
+body.is-mobile .bs-logbook { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 110px) !important; }
 .bs-hero { text-align: center; }
 .bs-card {
 	position: relative;
