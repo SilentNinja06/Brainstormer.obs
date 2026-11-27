@@ -68,13 +68,15 @@ line rather than deleting anything. Please don't hand-edit or reorder the lines.
 
 ```
 pnpm version:bump 0.2.0      # manifest.json, package.json, versions.json
-git commit -am "Release 0.2.0"
-git tag 0.2.0 && git push origin 0.2.0
+git commit -am "Release 0.2.0" && git push
 ```
 
-The tag must be the bare version, with no "v" prefix. The release workflow tests and builds, checks the tag
-matches `manifest.json`, then publishes a release with `main.js`, `manifest.json`
-and `styles.css`. A tag like `0.2.0-beta.1` is published as a pre-release.
+When `manifest.json` on the default branch has a version with no release yet, the
+release workflow tests and builds, then creates the tag (the bare version, with no "v")
+and a release with `main.js`, `manifest.json` and `styles.css`. A version like
+`0.2.0-beta.1` is published as a pre-release. Pushing a matching tag by hand, or
+running the workflow from the Actions tab, also works. Existing releases are never
+overwritten.
 
 ## Development
 

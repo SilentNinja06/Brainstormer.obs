@@ -1,41 +1,83 @@
 name: Release
 
-# Push a tag that is exactly the manifest version (e.g. `0.1.0`, no "v") and this
-# builds, checks, and publishes a GitHub Release with the three files Obsidian
-# and BRAT install: main.js, manifest.json, styles.css.
-# A tag with a pre-release suffix (e.g. `0.2.0-beta.1`) is published as a
-# pre-release, which BRAT can track when you enable beta versions.
+# Publishes a GitHub Release with the three files Obsidian and BRAT install:
+# main.js, manifest.json, styles.css. The release tag is the bare manifest
+# version (e.g. 0.1.0); a version with a suffix (0.2.0-beta.1) is published as
+# a pre-release, which BRAT can track when beta versions are on.
+#
+# Runs when:
+#  - manifest.json changes on the default branch and its version has no release
+#    yet (bump with `pnpm version:bump`, commit, push; the tag is created here);
+#  - a version tag is pushed by hand;
+#  - started manually from the Actions tab.
+# An existing release is never overwritten.
 
 on:
   push:
+    branches: ["**"]
+    paths: ["manifest.json", ".github/workflows/release.yml"]
     tags: ["[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+
+      - name: Decide whether to release
+        id: plan
+        run: |
+          VERSION=$(node -p "require('./manifest.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "$VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match manifest version $VERSION"; exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "branch" ] && [ "${GITHUB_REF_NAME}" != "${{ github.event.repository.default_branch }}" ]; then
+            echo "Not the default branch; nothing to release."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists; nothing to do."; echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.plan.outputs.go == 'true'
+        uses: pnpm/action-setup@v4
+      - if: steps.plan.outputs.go == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm check:mobile
-      - name: Tag must match manifest version
-        run: node scripts/check-release-version.mjs "${GITHUB_REF_NAME}"
-      - name: Publish release
+      - if: steps.plan.outputs.go == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.plan.outputs.go == 'true'
+        run: pnpm typecheck
+      - if: steps.plan.outputs.go == 'true'
+        run: pnpm test
+      - if: steps.plan.outputs.go == 'true'
+        run: pnpm build
+      - if: steps.plan.outputs.go == 'true'
+        run: pnpm check:mobile
+      - if: steps.plan.outputs.go == 'true'
+        name: Version files agree
+        run: node scripts/check-release-version.mjs "${{ steps.plan.outputs.version }}"
+
+      - if: steps.plan.outputs.go == 'true'
+        name: Publish release
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
           flags=""
-          case "$TAG" in *-*) flags="--prerelease" ;; esac
-          gh release create "$TAG" main.js manifest.json styles.css \
-            --title "$TAG" --generate-notes $flags
+          case "$VERSION" in *-*) flags="--prerelease" ;; esac
+          gh release create "$VERSION" main.js manifest.json styles.css \
+            --target "$GITHUB_SHA" --title "$VERSION" --generate-notes $flags
